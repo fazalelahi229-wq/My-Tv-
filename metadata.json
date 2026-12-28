@@ -1,0 +1,6 @@
+{
+  "name": "Pakistan TV Live",
+  "description": "Live Pakistani and international TV streaming with Media3 ExoPlayer, channel manager, favorites, and Urdu/English RTL support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
