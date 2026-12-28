@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +59,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppLanguage
 import com.example.data.model.Channel
@@ -90,7 +93,9 @@ fun ChannelManagerScreen(
         officialWebsiteUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String,
+        youtubeChannelId: String
     ) -> StreamValidationResult,
     onAddCustom: suspend (
         nameEn: String,
@@ -102,7 +107,9 @@ fun ChannelManagerScreen(
         streamUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String,
+        youtubeChannelId: String
     ) -> StreamValidationResult,
     onDeleteCustom: (String) -> Unit,
     onResetDefault: (String) -> Unit,
@@ -131,7 +138,7 @@ fun ChannelManagerScreen(
     val filtered = remember(uiState.channels, filter) {
         when (filter) {
             ManagerFilter.ALL -> uiState.channels
-            ManagerFilter.AUTHORIZED -> uiState.channels.filter { it.hasPlayableStream }
+            ManagerFilter.AUTHORIZED -> uiState.channels.filter { it.isWatchableNow }
             ManagerFilter.NEEDS_CONFIG -> uiState.channels.filter { !it.hasPlayableStream }
             ManagerFilter.CUSTOM -> uiState.channels.filter { it.isCustom }
         }
@@ -183,8 +190,8 @@ fun ChannelManagerScreen(
             }
 
             item {
-                val liveCount = uiState.channels.count { it.hasPlayableStream }
-                val configCount = uiState.channels.size - liveCount
+                val liveCount = uiState.channels.count { it.isWatchableNow }
+                val configCount = uiState.channels.count { !it.hasPlayableStream }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val chips = listOf(
                         ManagerFilter.ALL to "${strings.filterAll} (${uiState.channels.size})",
@@ -228,7 +235,7 @@ fun ChannelManagerScreen(
         EditChannelDialog(
             channel = channel,
             onDismiss = { editingChannel = null },
-            onSave = { streamUrl, websiteUrl, streamType, referer, markAuth ->
+            onSave = { streamUrl, websiteUrl, streamType, referer, markAuth, ytUrl, ytId ->
                 scope.launch {
                     val result = onSaveExisting(
                         channel.id,
@@ -236,7 +243,9 @@ fun ChannelManagerScreen(
                         websiteUrl,
                         streamType,
                         referer,
-                        markAuth
+                        markAuth,
+                        ytUrl,
+                        ytId
                     )
                     if (result is StreamValidationResult.Valid) {
                         editingChannel = null
@@ -244,8 +253,17 @@ fun ChannelManagerScreen(
                     }
                 }
             },
-            onValidate = { streamUrl, websiteUrl, streamType, referer, markAuth ->
-                onSaveExisting(channel.id, streamUrl, websiteUrl, streamType, referer, markAuth)
+            onValidate = { streamUrl, websiteUrl, streamType, referer, markAuth, ytUrl, ytId ->
+                onSaveExisting(
+                    channel.id,
+                    streamUrl,
+                    websiteUrl,
+                    streamType,
+                    referer,
+                    markAuth,
+                    ytUrl,
+                    ytId
+                )
             },
             onDelete = if (channel.isCustom) {
                 {
@@ -267,9 +285,9 @@ fun ChannelManagerScreen(
     if (showAddDialog) {
         AddChannelDialog(
             onDismiss = { showAddDialog = false },
-            onSubmit = { nameEn, nameUr, code, category, region, web, stream, type, referer, markAuth ->
+            onSubmit = { nameEn, nameUr, code, category, region, web, stream, type, referer, markAuth, ytUrl, ytId ->
                 val result = onAddCustom(
-                    nameEn, nameUr, code, category, region, web, stream, type, referer, markAuth
+                    nameEn, nameUr, code, category, region, web, stream, type, referer, markAuth, ytUrl, ytId
                 )
                 if (result is StreamValidationResult.Valid) {
                     showAddDialog = false
@@ -359,17 +377,19 @@ private fun ManagerChannelRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp)
                     )
-                    Text(
-                        text = if (channel.streamUrl.isNotBlank()) {
-                            channel.streamUrl
-                        } else {
-                            channel.officialWebsiteUrl.ifBlank { strings.standbyBadge }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (channel.streamUrl.isNotBlank()) SignalCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = when {
+                                channel.streamUrl.isNotBlank() -> channel.streamUrl
+                                channel.youtubeLiveUrl.isNotBlank() -> channel.youtubeLiveUrl
+                                else -> channel.officialWebsiteUrl.ifBlank { strings.standbyBadge }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (channel.isWatchableNow) SignalCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             IconButton(
@@ -386,13 +406,33 @@ private fun ManagerChannelRow(
     }
 }
 
+@Composable
+private fun LtrUrlField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            modifier = modifier.fillMaxWidth()
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditChannelDialog(
     channel: Channel,
     onDismiss: () -> Unit,
-    onSave: (String, String, StreamType, String, Boolean) -> Unit,
-    onValidate: suspend (String, String, StreamType, String, Boolean) -> StreamValidationResult,
+    onSave: (String, String, StreamType, String, Boolean, String, String) -> Unit,
+    onValidate: suspend (String, String, StreamType, String, Boolean, String, String) -> StreamValidationResult,
     onDelete: (() -> Unit)?,
     onReset: (() -> Unit)?
 ) {
@@ -400,6 +440,8 @@ private fun EditChannelDialog(
     val scope = rememberCoroutineScope()
 
     var streamUrl by remember(channel.id) { mutableStateOf(channel.streamUrl) }
+    var youtubeLiveUrl by remember(channel.id) { mutableStateOf(channel.youtubeLiveUrl) }
+    var youtubeChannelId by remember(channel.id) { mutableStateOf(channel.youtubeChannelId) }
     var websiteUrl by remember(channel.id) { mutableStateOf(channel.officialWebsiteUrl) }
     var httpReferer by remember(channel.id) { mutableStateOf(channel.httpReferer) }
     var streamType by remember(channel.id) {
@@ -454,7 +496,25 @@ private fun EditChannelDialog(
                     }
                 }
 
-                OutlinedTextField(
+                LtrUrlField(
+                    value = youtubeLiveUrl,
+                    onValueChange = {
+                        youtubeLiveUrl = it
+                        errorMessage = null
+                    },
+                    label = strings.youtubeLiveUrlLabel,
+                    placeholder = "https://www.youtube.com/@handle/live",
+                    modifier = Modifier.testTag("edit_youtube_url_input")
+                )
+
+                LtrUrlField(
+                    value = youtubeChannelId,
+                    onValueChange = { youtubeChannelId = it },
+                    label = strings.youtubeChannelIdLabel,
+                    placeholder = "UCxxxxxxxxxxxxxxxxxxxxxx"
+                )
+
+                LtrUrlField(
                     value = streamUrl,
                     onValueChange = {
                         streamUrl = it
@@ -462,12 +522,9 @@ private fun EditChannelDialog(
                         if (it.contains(".mpd", ignoreCase = true)) streamType = StreamType.DASH
                         else if (it.contains(".m3u8", ignoreCase = true)) streamType = StreamType.HLS
                     },
-                    label = { Text(strings.streamUrlLabel) },
-                    placeholder = { Text("https://example.com/live/index.m3u8") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_stream_url_input")
+                    label = strings.streamUrlLabel,
+                    placeholder = "https://example.com/live/index.m3u8",
+                    modifier = Modifier.testTag("edit_stream_url_input")
                 )
 
                 ExposedDropdownMenuBox(
@@ -502,27 +559,22 @@ private fun EditChannelDialog(
                     }
                 }
 
-                OutlinedTextField(
+                LtrUrlField(
                     value = websiteUrl,
                     onValueChange = {
                         websiteUrl = it
                         errorMessage = null
                     },
-                    label = { Text(strings.websiteLabel) },
-                    placeholder = { Text("https://broadcaster.example/") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("edit_website_url_input")
+                    label = strings.websiteLabel,
+                    placeholder = "https://broadcaster.example/",
+                    modifier = Modifier.testTag("edit_website_url_input")
                 )
 
-                OutlinedTextField(
+                LtrUrlField(
                     value = httpReferer,
                     onValueChange = { httpReferer = it },
-                    label = { Text(strings.httpRefererLabel) },
-                    placeholder = { Text("https://broadcaster.example/") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = strings.httpRefererLabel,
+                    placeholder = "https://broadcaster.example/"
                 )
 
                 Row(
@@ -589,7 +641,10 @@ private fun EditChannelDialog(
             Button(
                 onClick = {
                     scope.launch {
-                        val res = onValidate(streamUrl, websiteUrl, streamType, httpReferer, markAuthorized)
+                        val res = onValidate(
+                            streamUrl, websiteUrl, streamType, httpReferer, markAuthorized,
+                            youtubeLiveUrl, youtubeChannelId
+                        )
                         when (res) {
                             is StreamValidationResult.Invalid -> {
                                 errorMessage = if (strings.language == AppLanguage.URDU) {
@@ -598,7 +653,10 @@ private fun EditChannelDialog(
                                     res.reasonEn
                                 }
                             }
-                            else -> onSave(streamUrl, websiteUrl, streamType, httpReferer, markAuthorized)
+                            else -> onSave(
+                                streamUrl, websiteUrl, streamType, httpReferer, markAuthorized,
+                                youtubeLiveUrl, youtubeChannelId
+                            )
                         }
                     }
                 },
@@ -629,7 +687,9 @@ private fun AddChannelDialog(
         streamUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String,
+        youtubeChannelId: String
     ) -> StreamValidationResult
 ) {
     val strings = LocalAppStrings.current
@@ -641,6 +701,8 @@ private fun AddChannelDialog(
     var category by remember { mutableStateOf(ChannelCategory.PAKISTANI_NEWS) }
     var region by remember { mutableStateOf(ChannelRegion.PAKISTAN) }
     var websiteUrl by remember { mutableStateOf("") }
+    var youtubeLiveUrl by remember { mutableStateOf("") }
+    var youtubeChannelId by remember { mutableStateOf("") }
     var streamUrl by remember { mutableStateOf("") }
     var streamType by remember { mutableStateOf(StreamType.HLS) }
     var httpReferer by remember { mutableStateOf("") }
@@ -734,7 +796,21 @@ private fun AddChannelDialog(
                     )
                 }
 
-                OutlinedTextField(
+                LtrUrlField(
+                    value = youtubeLiveUrl,
+                    onValueChange = { youtubeLiveUrl = it; errorMessage = null },
+                    label = strings.youtubeLiveUrlLabel,
+                    placeholder = "https://www.youtube.com/@handle/live"
+                )
+
+                LtrUrlField(
+                    value = youtubeChannelId,
+                    onValueChange = { youtubeChannelId = it },
+                    label = strings.youtubeChannelIdLabel,
+                    placeholder = "UCxxxxxxxxxxxxxxxxxxxxxx"
+                )
+
+                LtrUrlField(
                     value = streamUrl,
                     onValueChange = {
                         streamUrl = it
@@ -742,27 +818,22 @@ private fun AddChannelDialog(
                         if (it.contains(".mpd", ignoreCase = true)) streamType = StreamType.DASH
                         else if (it.contains(".m3u8", ignoreCase = true)) streamType = StreamType.HLS
                     },
-                    label = { Text(strings.streamUrlLabel) },
-                    placeholder = { Text("https://example.com/live/index.m3u8") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = strings.streamUrlLabel,
+                    placeholder = "https://example.com/live/index.m3u8"
                 )
 
-                OutlinedTextField(
+                LtrUrlField(
                     value = websiteUrl,
                     onValueChange = { websiteUrl = it; errorMessage = null },
-                    label = { Text(strings.websiteLabel) },
-                    placeholder = { Text("https://broadcaster.example/") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = strings.websiteLabel,
+                    placeholder = "https://broadcaster.example/"
                 )
 
-                OutlinedTextField(
+                LtrUrlField(
                     value = httpReferer,
                     onValueChange = { httpReferer = it },
-                    label = { Text(strings.httpRefererLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = strings.httpRefererLabel,
+                    placeholder = "https://broadcaster.example/"
                 )
 
                 Row(
@@ -807,7 +878,9 @@ private fun AddChannelDialog(
                             streamUrl,
                             streamType,
                             httpReferer,
-                            markAuthorized
+                            markAuthorized,
+                            youtubeLiveUrl,
+                            youtubeChannelId
                         )
                         if (res is StreamValidationResult.Invalid) {
                             errorMessage = if (strings.language == AppLanguage.URDU) {

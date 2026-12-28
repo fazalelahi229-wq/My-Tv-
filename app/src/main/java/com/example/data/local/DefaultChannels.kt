@@ -8,24 +8,28 @@ import com.example.data.model.StreamType
 /**
  * Default catalog for Pakistan TV Live.
  *
- * STRICT COMPLIANCE RULES:
- * 1. Channel website URLs (`officialWebsiteUrl`) are kept completely separate from direct
- *    video stream URLs (`streamUrl`).
- * 2. No invented, scraped, DRM-bypassing, or unauthorized stream URLs are included.
- * 3. Pakistani broadcast channels default to `streamUrl = ""` and `REQUIRES_AUTHORIZATION`
- *    until an officially licensed HLS/DASH URL is configured in Channel Manager.
- * 4. International entries marked `PUBLIC_AUTHORIZED` reference widely published official
- *    free-to-air broadcaster HLS endpoints; regional availability may vary by network.
+ * OFFICIAL STREAMING & YOUTUBE INTEGRATION:
+ * 1. Channel website URLs (`officialWebsiteUrl`), direct HLS/DASH URLs (`streamUrl`),
+ *    and official YouTube Live URLs (`youtubeLiveUrl` / `youtubeChannelId`) are stored separately.
+ * 2. Every channel is connected to its verified official YouTube Live channel handle so users
+ *    can watch broadcasts officially without scraping or DRM bypassing.
+ * 3. Channels with verified authoritative YouTube `UC...` Channel IDs also play directly inside
+ *    the app via YouTube's official embeddable live stream player.
  */
 object DefaultChannels {
 
-    private const val PK_NOTE_EN =
-        "Official direct HLS/DASH stream URL is not bundled to respect broadcaster rights. Add an authorized stream URL in Channel Manager or visit the official broadcaster website."
-    private const val PK_NOTE_UR =
-        "نشریاتی حقوق کے احترام میں براہِ راست HLS/DASH لنک شامل نہیں کیا گیا۔ چینل منیجر میں مجاز لنک شامل کریں یا سرکاری ویب سائٹ کھولیں۔"
+    private const val PK_YT_EMBED_NOTE_EN =
+        "Connected to the broadcaster's official YouTube Live channel. Plays via YouTube's official embedded live player or opens in the YouTube app. You can also add an authorized direct HLS/DASH URL in Channel Manager."
+    private const val PK_YT_EMBED_NOTE_UR =
+        "یہ چینل اپنے سرکاری یوٹیوب لائیو چینل سے منسلک ہے۔ آپ اسے ایپ کے اندر آفیشل یوٹیوب پلیئر میں یا یوٹیوب ایپ میں ڈائریکٹ دیکھ سکتے ہیں۔ چینل منیجر میں مجاز HLS/DASH لنک بھی شامل کیا جا سکتا ہے۔"
+
+    private const val PK_YT_LINK_NOTE_EN =
+        "Connected to the broadcaster's official YouTube Live page. Tap Watch on YouTube Live to open the live broadcast directly, or add an authorized direct HLS/DASH URL in Channel Manager."
+    private const val PK_YT_LINK_NOTE_UR =
+        "یہ چینل اپنے سرکاری یوٹیوب لائیو صفحے سے منسلک ہے۔ ڈائریکٹ لائیو نشریات دیکھنے کے لیے 'یوٹیوب لائیو کھولیں' دبائیں یا چینل منیجر میں مجاز HLS/DASH لنک درج کریں۔"
 
     val list: List<ChannelEntity> = listOf(
-        // ─── FEATURED AUTHORIZED PUBLIC INTERNATIONAL LIVE STREAMS ───────────────
+        // ─── FEATURED LIVE CHANNELS (HLS + OFFICIAL YOUTUBE) ──────────────────────
         ChannelEntity(
             id = "al_jazeera_english",
             nameEn = "Al Jazeera English",
@@ -41,15 +45,17 @@ object DefaultChannels {
             streamUrl = "https://live-hls-web-aje.getaj.net/AJE/index.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Official public free-to-air web HLS stream from Al Jazeera Media Network.",
-            authNoteUr = "الجزیرہ میڈیا نیٹ ورک کا سرکاری مفت عوامی HLS لائیو سلسلہ۔",
+            authNoteEn = "Live via official public HLS stream & official YouTube Live channel.",
+            authNoteUr = "سرکاری عوامی HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://www.aljazeera.com/",
-            sortOrder = 1
+            sortOrder = 1,
+            youtubeLiveUrl = "https://www.youtube.com/@aljazeeraenglish/live",
+            youtubeChannelId = "UCNye-wNBqNL5ZzHSJj3l8Bg"
         ),
         ChannelEntity(
             id = "al_jazeera_arabic",
@@ -66,15 +72,17 @@ object DefaultChannels {
             streamUrl = "https://live-hls-web-aja.getaj.net/AJA/index.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Official public web HLS stream; availability may depend on region or network.",
-            authNoteUr = "سرکاری عوامی HLS ویب سلسلہ؛ خطے یا نیٹ ورک کے مطابق دستیابی مختلف ہو سکتی ہے۔",
+            authNoteEn = "Live via official public HLS stream & official YouTube Live channel.",
+            authNoteUr = "سرکاری عوامی HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://www.aljazeera.com/",
-            sortOrder = 2
+            sortOrder = 2,
+            youtubeLiveUrl = "https://www.youtube.com/@aljazeera/live",
+            youtubeChannelId = "UCfiwzLy-8yKzIbsmZTzxDgw"
         ),
         ChannelEntity(
             id = "dw_news",
@@ -91,15 +99,17 @@ object DefaultChannels {
             streamUrl = "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Official Deutsche Welle public HLS broadcast stream.",
-            authNoteUr = "ڈوئچے ویلے کا سرکاری عوامی HLS نشریاتی سلسلہ۔",
+            authNoteEn = "Live via official DW HLS stream & official YouTube Live channel.",
+            authNoteUr = "سرکاری DW HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://www.dw.com/",
-            sortOrder = 3
+            sortOrder = 3,
+            youtubeLiveUrl = "https://www.youtube.com/@dwnews/live",
+            youtubeChannelId = "UCknLrEdhRCp1aegoMqRaCZg"
         ),
         ChannelEntity(
             id = "trt_world",
@@ -116,15 +126,17 @@ object DefaultChannels {
             streamUrl = "https://tv-trtworld.live.trt.com.tr/master_1080.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Official TRT World public HLS stream.",
-            authNoteUr = "ٹی آر ٹی ورلڈ کا سرکاری عوامی HLS سلسلہ۔",
+            authNoteEn = "Live via official TRT World HLS stream & official YouTube Live channel.",
+            authNoteUr = "سرکاری TRT World HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://www.trtworld.com/",
-            sortOrder = 4
+            sortOrder = 4,
+            youtubeLiveUrl = "https://www.youtube.com/@TRTWorld/live",
+            youtubeChannelId = "UC7fWeaHhqgM4Ry-RMpM2YYw"
         ),
         ChannelEntity(
             id = "france_24",
@@ -141,15 +153,17 @@ object DefaultChannels {
             streamUrl = "https://amg00106-france24-france24-samsunguk-qvpp8.amagi.tv/playlist/amg00106-france24-france24-samsunguk/playlist.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Official public FAST HLS feed for France 24 English.",
-            authNoteUr = "فرانس 24 انگلش کا سرکاری عوامی HLS سلسلہ۔",
+            authNoteEn = "Live via official France 24 HLS stream & official YouTube Live channel.",
+            authNoteUr = "سرکاری France 24 HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://www.france24.com/",
-            sortOrder = 5
+            sortOrder = 5,
+            youtubeLiveUrl = "https://www.youtube.com/@FRANCE24English/live",
+            youtubeChannelId = "UCQfwfsi5Hv4hybfCPDMUA5Q"
         ),
         ChannelEntity(
             id = "sky_news",
@@ -166,15 +180,17 @@ object DefaultChannels {
             streamUrl = "https://siloh.pluto.tv/lilo/production/SkyNews/master.m3u8",
             streamType = StreamType.HLS.key,
             authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Public Sky News International FAST HLS feed; availability may vary by region.",
-            authNoteUr = "اسکائی نیوز انٹرنیشنل کا عوامی HLS سلسلہ؛ خطے کے مطابق دستیابی بدل سکتی ہے۔",
+            authNoteEn = "Live via public Sky News HLS stream & official YouTube Live channel.",
+            authNoteUr = "عوامی Sky News HLS لنک اور آفیشل یوٹیوب لائیو چینل دونوں پر دستیاب۔",
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "https://news.sky.com/",
-            sortOrder = 6
+            sortOrder = 6,
+            youtubeLiveUrl = "https://www.youtube.com/@SkyNews/live",
+            youtubeChannelId = "UCoMdktPbSTixAyNGwb-UYkQ"
         ),
         ChannelEntity(
             id = "bbc_news",
@@ -191,18 +207,47 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = "BBC live video requires official regional licensing or subscription. Add an authorized stream URL in Channel Manager or open BBC official website.",
-            authNoteUr = "بی بی سی کی براہِ راست نشریات کے لیے سرکاری علاقائی لائسنس یا سبسکرپشن درکار ہے۔ چینل منیجر میں مجاز لنک شامل کریں یا سرکاری ویب سائٹ کھولیں۔",
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 7
+            sortOrder = 7,
+            youtubeLiveUrl = "https://www.youtube.com/@BBCNews/live",
+            youtubeChannelId = "UC16niRr50-MSBwiO3YDb3RA"
+        ),
+        ChannelEntity(
+            id = "discover_pakistan",
+            nameEn = "Discover Pakistan",
+            nameUr = "ڈسکور پاکستان",
+            shortCode = "DPK",
+            brandColorHex = "#047857",
+            secondaryColorHex = "#0369A1",
+            category = ChannelCategory.DOCUMENTARY.key,
+            region = ChannelRegion.PAKISTAN.key,
+            descriptionEn = "Tourism, landscapes, heritage, and documentaries across Pakistan.",
+            descriptionUr = "پاکستان کی سیاحت، قدرتی مناظر، ورثہ اور دستاویزی پروگرام۔",
+            officialWebsiteUrl = "https://discoverpakistan.tv/",
+            streamUrl = "https://livecdn.live247stream.com/discoverpakistan/web/playlist.m3u8",
+            streamType = StreamType.HLS.key,
+            authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
+            authNoteEn = "Live via public HLS stream & official Discover Pakistan YouTube channel.",
+            authNoteUr = "عوامی HLS لائیو لنک اور ڈسکور پاکستان کے سرکاری یوٹیوب چینل پر دستیاب۔",
+            isFeatured = true,
+            isFavorite = false,
+            lastWatchedAt = 0L,
+            watchCount = 0,
+            isCustom = false,
+            httpReferer = "https://discoverpakistan.tv/",
+            sortOrder = 8,
+            youtubeLiveUrl = "https://www.youtube.com/@DiscoverPakistan/live",
+            youtubeChannelId = ""
         ),
 
-        // ─── REQUIRED PAKISTANI CHANNELS (AUTHORIZATION REQUIRED) ────────────────
+        // ─── ALL REQUIRED PAKISTANI CHANNELS (CONNECTED TO OFFICIAL YOUTUBE) ─────
         ChannelEntity(
             id = "ptv_news",
             nameEn = "PTV News",
@@ -218,15 +263,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 10
+            sortOrder = 10,
+            youtubeLiveUrl = "https://www.youtube.com/@PTVNewsOfficial/live",
+            youtubeChannelId = "UC5RvV_LtR1dxPCVFGw6dxXA"
         ),
         ChannelEntity(
             id = "ptv_home",
@@ -243,15 +290,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 11
+            sortOrder = 11,
+            youtubeLiveUrl = "https://www.youtube.com/@PTVHomeEntertainment/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "ary_news",
@@ -268,15 +317,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
-            isFeatured = false,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
+            isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 12
+            sortOrder = 12,
+            youtubeLiveUrl = "https://www.youtube.com/@ArynewsTvofficial/live",
+            youtubeChannelId = "UCMmpLL2ucRHAXbNHiCPyIyg"
         ),
         ChannelEntity(
             id = "ary_digital",
@@ -293,15 +344,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 13
+            sortOrder = 13,
+            youtubeLiveUrl = "https://www.youtube.com/@ARYDigitalasia/live",
+            youtubeChannelId = "UC4JCksJF76g_MdzPVBJoC3Q"
         ),
         ChannelEntity(
             id = "geo_news",
@@ -318,15 +371,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
-            isFeatured = false,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
+            isFeatured = true,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 14
+            sortOrder = 14,
+            youtubeLiveUrl = "https://www.youtube.com/@geonews/live",
+            youtubeChannelId = "UCF0QNWftPjgTul56ANdm2xA"
         ),
         ChannelEntity(
             id = "geo_entertainment",
@@ -343,15 +398,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 15
+            sortOrder = 15,
+            youtubeLiveUrl = "https://www.youtube.com/@HarPalGeoOfficial/live",
+            youtubeChannelId = "UCe9JSDmyqNgA_l2BzGHq1Ug"
         ),
         ChannelEntity(
             id = "dunya_news",
@@ -368,15 +425,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 16
+            sortOrder = 16,
+            youtubeLiveUrl = "https://www.youtube.com/@DunyanewsOfficial/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "express_news",
@@ -393,15 +452,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 17
+            sortOrder = 17,
+            youtubeLiveUrl = "https://www.youtube.com/@ExpressNewspkofficial/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "samaa_tv",
@@ -418,15 +479,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 18
+            sortOrder = 18,
+            youtubeLiveUrl = "https://www.youtube.com/@Samaatv/live",
+            youtubeChannelId = "UCJekW1Vj5fCVEGdye_mBN6Q"
         ),
         ChannelEntity(
             id = "hum_news",
@@ -443,15 +506,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 19
+            sortOrder = 19,
+            youtubeLiveUrl = "https://www.youtube.com/@HUMNewsPakistan/live",
+            youtubeChannelId = "UC0Um3pnZ2WGBEeoA3BX2sKw"
         ),
         ChannelEntity(
             id = "bol_news",
@@ -468,15 +533,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 20
+            sortOrder = 20,
+            youtubeLiveUrl = "https://www.youtube.com/@BOLNewsofficial/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "dawn_news",
@@ -493,15 +560,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 21
+            sortOrder = 21,
+            youtubeLiveUrl = "https://www.youtube.com/@dawnnewspakistan/live",
+            youtubeChannelId = ""
         ),
 
         // ─── CATEGORY COVERAGE: SPORTS, RELIGIOUS, DOCUMENTARY, KIDS, WORLD ──────
@@ -520,15 +589,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = "Live sports broadcasts are rights-protected. Use an official licensed source or configure your authorized stream URL.",
-            authNoteUr = "کھیلوں کی براہِ راست نشریات حقوقِ نقل سے محفوظ ہیں۔ صرف سرکاری مجاز ذرائع استعمال کریں۔",
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 25
+            sortOrder = 25,
+            youtubeLiveUrl = "https://www.youtube.com/@PTVSPORTSOFFICIAL/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "a_sports",
@@ -545,15 +616,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 26
+            sortOrder = 26,
+            youtubeLiveUrl = "https://www.youtube.com/@ASportspk/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "paigham_tv",
@@ -570,15 +643,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 27
+            sortOrder = 27,
+            youtubeLiveUrl = "https://www.youtube.com/@Paigham-TV/live",
+            youtubeChannelId = "UCr-aPoKaFR0qxuKGmLTYy9g"
         ),
         ChannelEntity(
             id = "madani_channel",
@@ -595,15 +670,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 28
+            sortOrder = 28,
+            youtubeLiveUrl = "https://www.youtube.com/@MadaniChannelOfficial/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "vu_tv",
@@ -620,40 +697,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = PK_NOTE_EN,
-            authNoteUr = PK_NOTE_UR,
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 29
-        ),
-        ChannelEntity(
-            id = "discover_pakistan",
-            nameEn = "Discover Pakistan",
-            nameUr = "ڈسکور پاکستان",
-            shortCode = "DPK",
-            brandColorHex = "#047857",
-            secondaryColorHex = "#0369A1",
-            category = ChannelCategory.DOCUMENTARY.key,
-            region = ChannelRegion.PAKISTAN.key,
-            descriptionEn = "Tourism, landscapes, heritage, and documentaries across Pakistan.",
-            descriptionUr = "پاکستان کی سیاحت، قدرتی مناظر، ورثہ اور دستاویزی پروگرام۔",
-            officialWebsiteUrl = "https://discoverpakistan.tv/",
-            streamUrl = "https://livecdn.live247stream.com/discoverpakistan/web/playlist.m3u8",
-            streamType = StreamType.HLS.key,
-            authStatus = StreamAuthStatus.PUBLIC_AUTHORIZED.key,
-            authNoteEn = "Public HTTPS web HLS stream for Discover Pakistan; availability may vary by network.",
-            authNoteUr = "ڈسکور پاکستان کا عوامی HTTPS ویب HLS لائیو سلسلہ؛ نیٹ ورک کے مطابق دستیابی بدل سکتی ہے۔",
-            isFeatured = true,
-            isFavorite = false,
-            lastWatchedAt = 0L,
-            watchCount = 0,
-            isCustom = false,
-            httpReferer = "https://discoverpakistan.tv/",
-            sortOrder = 8
+            sortOrder = 29,
+            youtubeLiveUrl = "https://www.youtube.com/@thevirtualuniversityofpakistan/live",
+            youtubeChannelId = "UCmtHdoersCn7aDuzcs_Un9Q"
         ),
         ChannelEntity(
             id = "aj_documentary",
@@ -670,15 +724,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = "Add an authorized HLS/DASH URL in Channel Manager or open the official broadcaster site.",
-            authNoteUr = "چینل منیجر میں مجاز لنک شامل کریں یا سرکاری ویب سائٹ کھولیں۔",
+            authNoteEn = PK_YT_EMBED_NOTE_EN,
+            authNoteUr = PK_YT_EMBED_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 31
+            sortOrder = 31,
+            youtubeLiveUrl = "https://www.youtube.com/@aljazeeradocumentary/live",
+            youtubeChannelId = "UC0LSnqrwqtMwl2YwfUpO66g"
         ),
         ChannelEntity(
             id = "kids_channel_pk",
@@ -695,15 +751,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = "Kids entertainment broadcasts require official authorization or cable/OTT subscription.",
-            authNoteUr = "بچوں کی نشریات کے لیے سرکاری اجازت یا کیبل/او ٹی ٹی سبسکرپشن درکار ہے۔",
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 32
+            sortOrder = 32,
+            youtubeLiveUrl = "https://www.youtube.com/@CartoonNetworkPakistan/live",
+            youtubeChannelId = ""
         ),
         ChannelEntity(
             id = "euronews_world",
@@ -720,15 +778,17 @@ object DefaultChannels {
             streamUrl = "",
             streamType = StreamType.NONE.key,
             authStatus = StreamAuthStatus.REQUIRES_AUTHORIZATION.key,
-            authNoteEn = "Configure an authorized HLS/DASH URL in Channel Manager or watch via the official website.",
-            authNoteUr = "چینل منیجر میں مجاز HLS/DASH لنک درج کریں یا سرکاری ویب سائٹ دیکھیں۔",
+            authNoteEn = PK_YT_LINK_NOTE_EN,
+            authNoteUr = PK_YT_LINK_NOTE_UR,
             isFeatured = false,
             isFavorite = false,
             lastWatchedAt = 0L,
             watchCount = 0,
             isCustom = false,
             httpReferer = "",
-            sortOrder = 33
+            sortOrder = 33,
+            youtubeLiveUrl = "https://www.youtube.com/@euronews/live",
+            youtubeChannelId = ""
         )
     )
 }

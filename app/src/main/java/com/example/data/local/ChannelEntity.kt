@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.data.model.Channel
@@ -32,7 +33,9 @@ data class ChannelEntity(
     val watchCount: Int,
     val isCustom: Boolean,
     val httpReferer: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    @ColumnInfo(defaultValue = "") val youtubeLiveUrl: String = "",
+    @ColumnInfo(defaultValue = "") val youtubeChannelId: String = ""
 ) {
     fun toDomain(): Channel = Channel(
         id = id,
@@ -57,7 +60,9 @@ data class ChannelEntity(
         watchCount = watchCount,
         isCustom = isCustom,
         httpReferer = httpReferer,
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        youtubeLiveUrl = youtubeLiveUrl,
+        youtubeChannelId = youtubeChannelId
     )
 }
 
@@ -84,5 +89,7 @@ fun Channel.toEntity(): ChannelEntity = ChannelEntity(
     watchCount = watchCount,
     isCustom = isCustom,
     httpReferer = httpReferer,
-    sortOrder = sortOrder
+    sortOrder = sortOrder,
+    youtubeLiveUrl = youtubeLiveUrl,
+    youtubeChannelId = youtubeChannelId
 )

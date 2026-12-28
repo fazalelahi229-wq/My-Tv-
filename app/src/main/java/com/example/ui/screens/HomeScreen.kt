@@ -611,7 +611,7 @@ private fun FeaturedHeroCard(
                     onClick = onClick,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (channel.hasPlayableStream) {
+                        containerColor = if (channel.isWatchableNow) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             Color(0xFF1F365E)
@@ -622,7 +622,7 @@ private fun FeaturedHeroCard(
                     modifier = Modifier.height(38.dp)
                 ) {
                     Icon(
-                        imageVector = if (channel.hasPlayableStream) {
+                        imageVector = if (channel.isWatchableNow) {
                             Icons.Rounded.PlayArrow
                         } else {
                             Icons.Rounded.Lock
@@ -632,7 +632,7 @@ private fun FeaturedHeroCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (channel.hasPlayableStream) strings.watchNow else strings.openDetails,
+                        text = if (channel.isWatchableNow) strings.watchNow else strings.openDetails,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }

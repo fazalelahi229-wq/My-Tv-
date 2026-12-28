@@ -114,36 +114,44 @@ fun StreamStatusBadge(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
-    val isLive = channel.hasPlayableStream
+    val isHlsLive = channel.hasPlayableStream
+    val isYtLive = !isHlsLive && channel.hasYouTubeLive
+
     val bgColor = when {
-        isLive -> LiveRedContainer
+        isHlsLive -> LiveRedContainer
+        isYtLive -> Color(0xFF3B1218)
         channel.authStatus == StreamAuthStatus.REQUIRES_AUTHORIZATION -> AuthAmberContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = when {
-        isLive -> Color(0xFFFCA5A5)
+        isHlsLive -> Color(0xFFFCA5A5)
+        isYtLive -> Color(0xFFFFB4B4)
         channel.authStatus == StreamAuthStatus.REQUIRES_AUTHORIZATION -> AuthAmber
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val dotColor = when {
-        isLive -> LiveRed
+        isHlsLive || isYtLive -> LiveRed
         channel.authStatus == StreamAuthStatus.REQUIRES_AUTHORIZATION -> AuthAmber
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val label = strings.statusBadge(channel.authStatus, channel.hasPlayableStream)
+    val label = when {
+        isHlsLive -> strings.liveBadge
+        isYtLive -> strings.youtubeLiveBadge
+        else -> strings.statusBadge(channel.authStatus, channel.hasPlayableStream)
+    }
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = bgColor,
-        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.50f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            if (isLive) {
+            if (isHlsLive || isYtLive) {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
@@ -247,7 +255,7 @@ fun ChannelGridCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (channel.hasPlayableStream) {
+            color = if (channel.isWatchableNow) {
                 SignalCyan.copy(alpha = 0.28f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
@@ -314,19 +322,19 @@ fun ChannelGridCard(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
-                            imageVector = if (channel.hasPlayableStream) {
+                            imageVector = if (channel.isWatchableNow) {
                                 Icons.Rounded.PlayArrow
                             } else {
                                 Icons.Rounded.Lock
                             },
                             contentDescription = null,
-                            tint = if (channel.hasPlayableStream) SignalCyan else AuthAmber,
+                            tint = if (channel.isWatchableNow) SignalCyan else AuthAmber,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (channel.hasPlayableStream) strings.watchNow else strings.openDetails,
+                            text = if (channel.isWatchableNow) strings.watchNow else strings.openDetails,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (channel.hasPlayableStream) SignalCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (channel.isWatchableNow) SignalCyan else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
@@ -387,7 +395,7 @@ fun CompactChannelTile(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             width = 1.dp,
-            color = if (channel.hasPlayableStream) {
+            color = if (channel.isWatchableNow) {
                 PakistanEmerald.copy(alpha = 0.45f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
@@ -404,7 +412,7 @@ fun CompactChannelTile(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ChannelLogoBadge(channel = channel, size = 38.dp)
-                if (channel.hasPlayableStream) {
+                if (channel.isWatchableNow) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -412,7 +420,7 @@ fun CompactChannelTile(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = strings.liveBadge,
+                            text = if (channel.hasPlayableStream) strings.liveBadge else strings.youtubeLiveBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF6EE7B7)
                         )

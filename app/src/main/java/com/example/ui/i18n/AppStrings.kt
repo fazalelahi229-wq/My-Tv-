@@ -137,7 +137,14 @@ data class AppStrings(
     val voiceQuickCommandsTitle: String,
     val voiceExample1: String,
     val voiceExample2: String,
-    val voiceExample3: String
+    val voiceExample3: String,
+    val youtubeLiveBadge: String,
+    val youtubeModeLabel: String,
+    val hlsModeLabel: String,
+    val watchOnYouTube: String,
+    val youtubeLiveUrlLabel: String,
+    val youtubeChannelIdLabel: String,
+    val youtubeEmbedHint: String
 ) {
     fun categoryLabel(category: ChannelCategory): String = when (category) {
         ChannelCategory.ALL -> categoryAll
@@ -297,7 +304,14 @@ val UrduStrings = AppStrings(
     voiceQuickCommandsTitle = "فوری کمانڈز",
     voiceExample1 = "ڈسکور پاکستان لگاؤ",
     voiceExample2 = "الجزیرہ انگلش چلاؤ",
-    voiceExample3 = "ٹی آر ٹی ورلڈ لگاؤ"
+    voiceExample3 = "ٹی آر ٹی ورلڈ لگاؤ",
+    youtubeLiveBadge = "YT لائیو",
+    youtubeModeLabel = "یوٹیوب لائیو",
+    hlsModeLabel = "HLS لائیو",
+    watchOnYouTube = "یوٹیوب لائیو کھولیں",
+    youtubeLiveUrlLabel = "آفیشل یوٹیوب لائیو لنک",
+    youtubeChannelIdLabel = "یوٹیوب چینل ID (UC... اختیاری)",
+    youtubeEmbedHint = "اگر ویڈیو ایمبیڈ محدود ہو یا لائیو بند ہو تو 'یوٹیوب لائیو کھولیں' دبائیں۔"
 )
 
 val EnglishStrings = AppStrings(
@@ -431,7 +445,14 @@ val EnglishStrings = AppStrings(
     voiceQuickCommandsTitle = "Quick Commands",
     voiceExample1 = "Play Discover Pakistan",
     voiceExample2 = "Open Al Jazeera English",
-    voiceExample3 = "Play TRT World"
+    voiceExample3 = "Play TRT World",
+    youtubeLiveBadge = "YT LIVE",
+    youtubeModeLabel = "YouTube Live",
+    hlsModeLabel = "HLS Live",
+    watchOnYouTube = "Watch on YouTube",
+    youtubeLiveUrlLabel = "Official YouTube Live URL",
+    youtubeChannelIdLabel = "YouTube Channel ID (UC... optional)",
+    youtubeEmbedHint = "If embedding is restricted by the broadcaster, tap Watch on YouTube."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -55,6 +56,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +109,9 @@ import com.example.ui.components.ChannelLogoBadge
 import com.example.ui.components.CompactChannelTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StreamStatusBadge
+import com.example.ui.components.YouTubeLiveEmbedView
 import com.example.ui.components.openExternalWebsite
+import com.example.ui.components.openYouTubeLink
 import com.example.ui.components.shareChannel
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AuthAmber
@@ -114,6 +119,11 @@ import com.example.ui.theme.LiveRed
 import com.example.ui.theme.NavyVoid
 import com.example.ui.theme.SignalCyan
 import kotlinx.coroutines.delay
+
+private enum class PlaybackSourceMode {
+    HLS_EXOPLAYER,
+    YOUTUBE_LIVE
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -141,6 +151,15 @@ fun PlayerScreen(
     var isFullscreen by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var showQualityMenu by remember { mutableStateOf(false) }
+    var sourceMode by remember(channel?.id) {
+        mutableStateOf(
+            when {
+                channel?.hasPlayableStream == true -> PlaybackSourceMode.HLS_EXOPLAYER
+                channel?.hasYouTubeLive == true -> PlaybackSourceMode.YOUTUBE_LIVE
+                else -> PlaybackSourceMode.HLS_EXOPLAYER
+            }
+        )
+    }
 
     val controller = remember {
         LiveStreamPlayerController(
@@ -152,7 +171,6 @@ fun PlayerScreen(
     }
     val playerState by controller.state.collectAsStateWithLifecycle()
 
-    // Manage fullscreen landscape orientation & system bars
     DisposableEffect(isFullscreen) {
         activity?.let { act ->
             val windowController = WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -169,13 +187,14 @@ fun PlayerScreen(
         onDispose { }
     }
 
-    // Restore orientation and release ExoPlayer cleanly when leaving PlayerScreen
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> controller.pause()
                 Lifecycle.Event.ON_START -> {
-                    if (preferences.autoPlayOnOpen) controller.resumeIfReady()
+                    if (preferences.autoPlayOnOpen && sourceMode == PlaybackSourceMode.HLS_EXOPLAYER) {
+                        controller.resumeIfReady()
+                    }
                 }
                 else -> Unit
             }
@@ -192,23 +211,23 @@ fun PlayerScreen(
         }
     }
 
-    // Load channel stream when selected or connectivity changes back to online
-    LaunchedEffect(channel?.id, channel?.streamUrl, channel?.authStatus, isOnline) {
-        if (channel != null) {
+    LaunchedEffect(channel?.id, channel?.streamUrl, channel?.authStatus, isOnline, sourceMode) {
+        if (channel == null) return@LaunchedEffect
+        if (sourceMode == PlaybackSourceMode.HLS_EXOPLAYER && channel.hasPlayableStream) {
             controller.loadChannel(
                 channel = channel,
                 isOnline = isOnline,
                 autoPlay = preferences.autoPlayOnOpen
             )
+        } else {
+            controller.stopAndClear()
         }
     }
 
-    // Sync quality preferences
     LaunchedEffect(preferences.streamQuality) {
         controller.applyQuality(preferences.streamQuality)
     }
 
-    // Auto-hide player controls after 4 seconds of playback
     LaunchedEffect(controlsVisible, playerState.isPlaying, showQualityMenu) {
         if (controlsVisible && playerState.isPlaying && !showQualityMenu) {
             delay(4_000L)
@@ -249,294 +268,357 @@ fun PlayerScreen(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { controlsVisible = !controlsVisible }
+                ) {
+                    if (sourceMode == PlaybackSourceMode.HLS_EXOPLAYER) {
+                        controlsVisible = !controlsVisible
+                    }
+                }
                 .testTag("player_surface")
         ) {
-            if (channel.hasPlayableStream) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            player = controller.exoPlayer
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            keepScreenOn = true
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        }
-                    },
-                    update = { view ->
-                        view.player = controller.exoPlayer
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+            when {
+                // ── Mode 1: Direct Media3 ExoPlayer HLS/DASH stream ──
+                sourceMode == PlaybackSourceMode.HLS_EXOPLAYER && channel.hasPlayableStream -> {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                player = controller.exoPlayer
+                                useController = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                keepScreenOn = true
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            }
+                        },
+                        update = { view -> view.player = controller.exoPlayer },
+                        modifier = Modifier.fillMaxSize()
+                    )
 
-                // Standby backdrop while buffering first frame
-                if (!playerState.hasFirstFrame && playerState.errorType == PlayerErrorType.NONE) {
-                    StandbyArtworkBackdrop()
-                }
-
-                // Buffering indicator
-                if (playerState.isBuffering && playerState.errorType == PlayerErrorType.NONE) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(color = SignalCyan, strokeWidth = 3.dp)
-                        Text(
-                            text = strings.buffering,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White
-                        )
+                    if (!playerState.hasFirstFrame && playerState.errorType == PlayerErrorType.NONE) {
+                        StandbyArtworkBackdrop()
                     }
-                }
 
-                // Error overlay with Retry button
-                if (playerState.errorType != PlayerErrorType.NONE) {
-                    val message = when (playerState.errorType) {
-                        PlayerErrorType.OFFLINE -> strings.errorOffline
-                        PlayerErrorType.GEO_OR_AUTH -> strings.errorGeoOrAuth
-                        PlayerErrorType.TIMEOUT -> strings.errorTimeout
-                        else -> strings.errorGeneric
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(NavyVoid.copy(alpha = 0.90f))
-                            .padding(20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    if (playerState.isBuffering && playerState.errorType == PlayerErrorType.NONE) {
                         Column(
+                            modifier = Modifier.align(Alignment.Center),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = AuthAmber,
-                                modifier = Modifier.size(40.dp)
-                            )
+                            CircularProgressIndicator(color = SignalCyan, strokeWidth = 3.dp)
                             Text(
-                                text = strings.streamUnavailableTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                text = strings.buffering,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White
                             )
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCBD9F2),
-                                textAlign = TextAlign.Center
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = {
-                                        val nowOnline = onRetryConnectivity()
-                                        controller.retry(channel, isOnline = nowOnline)
-                                    },
-                                    modifier = Modifier.testTag("player_retry_button")
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.retry)
-                                }
-                                if (channel.officialWebsiteUrl.isNotBlank()) {
-                                    OutlinedButton(
-                                        onClick = { openExternalWebsite(context, channel.officialWebsiteUrl, strings) },
-                                        border = BorderStroke(1.dp, SignalCyan.copy(alpha = 0.6f))
+                        }
+                    }
+
+                    if (playerState.errorType != PlayerErrorType.NONE) {
+                        val message = when (playerState.errorType) {
+                            PlayerErrorType.OFFLINE -> strings.errorOffline
+                            PlayerErrorType.GEO_OR_AUTH -> strings.errorGeoOrAuth
+                            PlayerErrorType.TIMEOUT -> strings.errorTimeout
+                            else -> strings.errorGeneric
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(NavyVoid.copy(alpha = 0.90f))
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = AuthAmber,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Text(
+                                    text = strings.streamUnavailableTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFCBD9F2),
+                                    textAlign = TextAlign.Center
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(
+                                        onClick = {
+                                            val nowOnline = onRetryConnectivity()
+                                            controller.retry(channel, isOnline = nowOnline)
+                                        },
+                                        modifier = Modifier.testTag("player_retry_button")
                                     ) {
-                                        Text(strings.openOfficialWebsite, color = SignalCyan)
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(strings.retry)
+                                    }
+                                    if (channel.hasYouTubeLive) {
+                                        Button(
+                                            onClick = {
+                                                if (channel.hasYouTubeEmbed) {
+                                                    sourceMode = PlaybackSourceMode.YOUTUBE_LIVE
+                                                } else {
+                                                    openYouTubeLink(context, channel.resolvedYouTubeOpenUrl)
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = LiveRed)
+                                        ) {
+                                            Text(strings.youtubeModeLabel, color = Color.White)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
+                    AnimatedVisibility(
+                        visible = controlsVisible || !playerState.isPlaying || playerState.errorType != PlayerErrorType.NONE,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (isFullscreen) isFullscreen = false else onBack()
+                                    },
+                                    modifier = Modifier.testTag("player_back_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = strings.back,
+                                        tint = Color.White
+                                    )
+                                }
+                                ChannelLogoBadge(channel = channel, size = 34.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = channel.displayName(strings.language),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    StreamStatusBadge(channel = channel)
+                                }
+                                IconButton(
+                                    onClick = onVoiceCommand,
+                                    modifier = Modifier.testTag("player_voice_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = strings.voiceCommandLabel,
+                                        tint = SignalCyan
+                                    )
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { showQualityMenu = true },
+                                        modifier = Modifier.testTag("player_quality_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Speed,
+                                            contentDescription = strings.qualityLabel,
+                                            tint = SignalCyan
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showQualityMenu,
+                                        onDismissRequest = { showQualityMenu = false }
+                                    ) {
+                                        StreamQuality.entries.forEach { quality ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = strings.qualityName(quality),
+                                                        color = if (playerState.activeQuality == quality) {
+                                                            SignalCyan
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        }
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showQualityMenu = false
+                                                    onQualityChange(quality)
+                                                    controller.applyQuality(quality)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (playerState.errorType == PlayerErrorType.NONE && !playerState.isBuffering) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.5.dp, SignalCyan.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(60.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            controller.togglePlayPause()
+                                            controlsVisible = true
+                                        }
+                                        .testTag("player_play_pause_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (playerState.isPlaying) {
+                                                Icons.Rounded.Pause
+                                            } else {
+                                                Icons.Rounded.PlayArrow
+                                            },
+                                            contentDescription = if (playerState.isPlaying) strings.pause else strings.play,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(34.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        val nextMuted = !playerState.isMuted
+                                        controller.applyVolume(playerState.volume, nextMuted)
+                                        onMutedChange(nextMuted)
+                                    },
+                                    modifier = Modifier.testTag("player_mute_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (playerState.isMuted || playerState.volume == 0f) {
+                                            Icons.AutoMirrored.Rounded.VolumeMute
+                                        } else {
+                                            Icons.AutoMirrored.Rounded.VolumeUp
+                                        },
+                                        contentDescription = if (playerState.isMuted) strings.unmute else strings.mute,
+                                        tint = Color.White
+                                    )
+                                }
+                                Slider(
+                                    value = if (playerState.isMuted) 0f else playerState.volume,
+                                    onValueChange = { value ->
+                                        controller.applyVolume(value, value == 0f)
+                                        onVolumeChange(value)
+                                        if (playerState.isMuted && value > 0f) onMutedChange(false)
+                                    },
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = SignalCyan,
+                                        activeTrackColor = SignalCyan,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 4.dp)
+                                        .testTag("player_volume_slider")
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val nowOnline = onRetryConnectivity()
+                                        controller.retry(channel, isOnline = nowOnline)
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = strings.retry,
+                                        tint = Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { isFullscreen = !isFullscreen },
+                                    modifier = Modifier.testTag("player_fullscreen_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFullscreen) {
+                                            Icons.Rounded.FullscreenExit
+                                        } else {
+                                            Icons.Rounded.Fullscreen
+                                        },
+                                        contentDescription = if (isFullscreen) strings.exitFullscreen else strings.fullscreen,
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // Custom broadcast overlay controls
-                AnimatedVisibility(
-                    visible = controlsVisible || !playerState.isPlaying || playerState.errorType != PlayerErrorType.NONE,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        // Top bar overlay
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
-                                    )
+                // ── Mode 2: Official In-App YouTube Live Embed Player ──
+                sourceMode == PlaybackSourceMode.YOUTUBE_LIVE && channel.hasYouTubeEmbed && isOnline -> {
+                    YouTubeLiveEmbedView(
+                        channelId = channel.youtubeChannelId,
+                        fallbackOpenUrl = channel.resolvedYouTubeOpenUrl,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
                                 )
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            )
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { if (isFullscreen) isFullscreen = false else onBack() },
+                            modifier = Modifier.testTag("player_back_button")
                         ) {
-                            IconButton(
-                                onClick = {
-                                    if (isFullscreen) isFullscreen = false else onBack()
-                                },
-                                modifier = Modifier.testTag("player_back_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = strings.back,
-                                    tint = Color.White
-                                )
-                            }
-                            ChannelLogoBadge(channel = channel, size = 34.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = channel.displayName(strings.language),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                StreamStatusBadge(channel = channel)
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.back,
+                                tint = Color.White
+                            )
+                        }
+                        Row {
                             IconButton(
                                 onClick = onVoiceCommand,
-                                modifier = Modifier.testTag("player_voice_button")
+                                modifier = Modifier.testTag("player_youtube_voice_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Mic,
                                     contentDescription = strings.voiceCommandLabel,
                                     tint = SignalCyan
-                                )
-                            }
-                            Box {
-                                IconButton(
-                                    onClick = { showQualityMenu = true },
-                                    modifier = Modifier.testTag("player_quality_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Speed,
-                                        contentDescription = strings.qualityLabel,
-                                        tint = SignalCyan
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showQualityMenu,
-                                    onDismissRequest = { showQualityMenu = false }
-                                ) {
-                                    StreamQuality.entries.forEach { quality ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = strings.qualityName(quality),
-                                                    color = if (playerState.activeQuality == quality) {
-                                                        SignalCyan
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    }
-                                                )
-                                            },
-                                            onClick = {
-                                                showQualityMenu = false
-                                                onQualityChange(quality)
-                                                controller.applyQuality(quality)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Center play/pause circle button
-                        if (playerState.errorType == PlayerErrorType.NONE && !playerState.isBuffering) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.55f),
-                                border = BorderStroke(1.5.dp, SignalCyan.copy(alpha = 0.7f)),
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(60.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        controller.togglePlayPause()
-                                        controlsVisible = true
-                                    }
-                                    .testTag("player_play_pause_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (playerState.isPlaying) {
-                                            Icons.Rounded.Pause
-                                        } else {
-                                            Icons.Rounded.PlayArrow
-                                        },
-                                        contentDescription = if (playerState.isPlaying) strings.pause else strings.play,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Bottom controls bar (mute, volume, retry, fullscreen)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
-                                    )
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val nextMuted = !playerState.isMuted
-                                    controller.applyVolume(playerState.volume, nextMuted)
-                                    onMutedChange(nextMuted)
-                                },
-                                modifier = Modifier.testTag("player_mute_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (playerState.isMuted || playerState.volume == 0f) {
-                                        Icons.AutoMirrored.Rounded.VolumeMute
-                                    } else {
-                                        Icons.AutoMirrored.Rounded.VolumeUp
-                                    },
-                                    contentDescription = if (playerState.isMuted) strings.unmute else strings.mute,
-                                    tint = Color.White
-                                )
-                            }
-                            Slider(
-                                value = if (playerState.isMuted) 0f else playerState.volume,
-                                onValueChange = { value ->
-                                    controller.applyVolume(value, value == 0f)
-                                    onVolumeChange(value)
-                                    if (playerState.isMuted && value > 0f) onMutedChange(false)
-                                },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = SignalCyan,
-                                    activeTrackColor = SignalCyan,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 4.dp)
-                                    .testTag("player_volume_slider")
-                            )
-                            IconButton(
-                                onClick = {
-                                    val nowOnline = onRetryConnectivity()
-                                    controller.retry(channel, isOnline = nowOnline)
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = strings.retry,
-                                    tint = Color.White
                                 )
                             }
                             IconButton(
@@ -556,67 +638,134 @@ fun PlayerScreen(
                         }
                     }
                 }
-            } else {
-                // Honest Authorization Required / Standby Screen
-                StandbyArtworkBackdrop()
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .testTag("player_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = strings.back,
-                        tint = Color.White
-                    )
-                }
-                IconButton(
-                    onClick = onVoiceCommand,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .testTag("player_standby_voice_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Mic,
-                        contentDescription = strings.voiceCommandLabel,
-                        tint = SignalCyan
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ChannelLogoBadge(channel = channel, size = 58.dp)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+
+                // ── Mode 3: Official YouTube Live Direct Handle Card ──
+                channel.hasYouTubeLive -> {
+                    StandbyArtworkBackdrop()
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .testTag("player_back_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = AuthAmber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = strings.streamAuthRequiredTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = AuthAmber,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = strings.back,
+                            tint = Color.White
                         )
                     }
-                    Text(
-                        text = channel.displayName(strings.language),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    IconButton(
+                        onClick = onVoiceCommand,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .testTag("player_standby_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = strings.voiceCommandLabel,
+                            tint = SignalCyan
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ChannelLogoBadge(channel = channel, size = 56.dp)
+                        Text(
+                            text = channel.displayName(strings.language),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Button(
+                            onClick = {
+                                if (!isOnline) {
+                                    onRetryConnectivity()
+                                } else {
+                                    openYouTubeLink(context, channel.resolvedYouTubeOpenUrl)
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = LiveRed),
+                            modifier = Modifier.testTag("watch_youtube_hero_button")
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isOnline) strings.watchOnYouTube else strings.errorOffline,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                // ── Mode 4: Neither HLS nor YouTube configured ──
+                else -> {
+                    StandbyArtworkBackdrop()
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .testTag("player_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = strings.back,
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = onVoiceCommand,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .testTag("player_standby_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = strings.voiceCommandLabel,
+                            tint = SignalCyan
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ChannelLogoBadge(channel = channel, size = 58.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = AuthAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.streamAuthRequiredTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = AuthAmber,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Text(
+                            text = channel.displayName(strings.language),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -643,6 +792,51 @@ fun PlayerScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Playback source switcher when BOTH HLS & YouTube Live exist
+                if (channel.hasPlayableStream && channel.hasYouTubeLive) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = sourceMode == PlaybackSourceMode.HLS_EXOPLAYER,
+                                onClick = { sourceMode = PlaybackSourceMode.HLS_EXOPLAYER },
+                                label = { Text(strings.hlsModeLabel) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = Color.White,
+                                    selectedLeadingIconColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = sourceMode == PlaybackSourceMode.YOUTUBE_LIVE,
+                                onClick = {
+                                    if (channel.hasYouTubeEmbed) {
+                                        sourceMode = PlaybackSourceMode.YOUTUBE_LIVE
+                                    } else {
+                                        openYouTubeLink(context, channel.resolvedYouTubeOpenUrl)
+                                    }
+                                },
+                                label = { Text(strings.youtubeModeLabel) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = LiveRed,
+                                    selectedLabelColor = Color.White,
+                                    selectedLeadingIconColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
                 // Channel info + quick actions
                 item {
                     Surface(
@@ -716,30 +910,55 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            // Clear authorization / streaming status notice
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Text(
-                                    text = channel.displayAuthNote(strings.language),
+                                    text = if (sourceMode == PlaybackSourceMode.YOUTUBE_LIVE && channel.hasYouTubeEmbed) {
+                                        "${channel.displayAuthNote(strings.language)}\n${strings.youtubeEmbedHint}"
+                                    } else {
+                                        channel.displayAuthNote(strings.language)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (channel.hasPlayableStream) SignalCyan else Color(0xFFFDE68A),
+                                    color = if (channel.isWatchableNow) SignalCyan else Color(0xFFFDE68A),
                                     modifier = Modifier.padding(12.dp)
                                 )
                             }
 
-                            // Action buttons (Configure Stream URL + Open Official Website)
+                            // Primary YouTube Live open button
+                            if (channel.hasYouTubeLive) {
+                                Button(
+                                    onClick = { openYouTubeLink(context, channel.resolvedYouTubeOpenUrl) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = LiveRed),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("open_youtube_live_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = strings.watchOnYouTube,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Configure Stream URL + Open Official Website buttons
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
+                                OutlinedButton(
                                     onClick = { onConfigureChannel(channel) },
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary
-                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("configure_stream_button")
@@ -792,8 +1011,8 @@ fun PlayerScreen(
                     }
                 }
 
-                // Quick quality selector pills
-                if (channel.hasPlayableStream) {
+                // Quick quality selector pills when playing HLS
+                if (sourceMode == PlaybackSourceMode.HLS_EXOPLAYER && channel.hasPlayableStream) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeader(title = strings.qualityLabel)
@@ -831,7 +1050,6 @@ fun PlayerScreen(
                     }
                 }
 
-                // Quick switch channels strip
                 if (relatedChannels.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

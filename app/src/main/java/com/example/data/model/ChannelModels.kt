@@ -123,12 +123,35 @@ data class Channel(
     val watchCount: Int,
     val isCustom: Boolean,
     val httpReferer: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val youtubeLiveUrl: String = "",
+    val youtubeChannelId: String = ""
 ) {
     val hasPlayableStream: Boolean
         get() = streamUrl.trim().startsWith("https://", ignoreCase = true) &&
             streamType != StreamType.NONE &&
             authStatus == StreamAuthStatus.PUBLIC_AUTHORIZED
+
+    val hasYouTubeEmbed: Boolean
+        get() = youtubeChannelId.trim().startsWith("UC") && youtubeChannelId.trim().length >= 16
+
+    val hasYouTubeLive: Boolean
+        get() = youtubeLiveUrl.trim().startsWith("https://", ignoreCase = true) || hasYouTubeEmbed
+
+    val isWatchableNow: Boolean
+        get() = hasPlayableStream || hasYouTubeLive
+
+    val youtubeEmbedUrl: String
+        get() = if (hasYouTubeEmbed) {
+            "https://www.youtube.com/embed/live_stream?channel=${youtubeChannelId.trim()}&autoplay=1&playsinline=1&rel=0"
+        } else ""
+
+    val resolvedYouTubeOpenUrl: String
+        get() = when {
+            youtubeLiveUrl.trim().startsWith("https://", ignoreCase = true) -> youtubeLiveUrl.trim()
+            hasYouTubeEmbed -> "https://www.youtube.com/channel/${youtubeChannelId.trim()}/live"
+            else -> ""
+        }
 
     fun displayName(language: AppLanguage): String =
         if (language == AppLanguage.URDU) nameUr else nameEn

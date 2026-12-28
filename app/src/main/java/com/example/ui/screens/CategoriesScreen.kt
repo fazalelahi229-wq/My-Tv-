@@ -100,7 +100,7 @@ fun CategoriesScreen(
                 key = { "grid_cat_${it.key}" }
             ) { category ->
                 val list = uiState.channels.filter { it.category == category }
-                val liveCount = list.count { it.hasPlayableStream }
+                val liveCount = list.count { it.isWatchableNow }
                 val selected = category == activeCategory
 
                 CategoryTileCard(

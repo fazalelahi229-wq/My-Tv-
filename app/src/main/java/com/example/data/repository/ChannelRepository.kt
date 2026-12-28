@@ -30,21 +30,30 @@ class ChannelRepository(private val channelDao: ChannelDao) {
 
     suspend fun ensureSeeded() {
         channelDao.insertAllIgnore(DefaultChannels.list)
-        val existingDiscover = channelDao.getChannelById("discover_pakistan")
-        val defaultDiscover = DefaultChannels.list.firstOrNull { it.id == "discover_pakistan" }
-        if (existingDiscover != null && defaultDiscover != null && existingDiscover.streamUrl.isBlank()) {
-            channelDao.updateChannel(
-                existingDiscover.copy(
-                    streamUrl = defaultDiscover.streamUrl,
-                    streamType = defaultDiscover.streamType,
-                    authStatus = defaultDiscover.authStatus,
-                    authNoteEn = defaultDiscover.authNoteEn,
-                    authNoteUr = defaultDiscover.authNoteUr,
-                    isFeatured = true,
-                    httpReferer = defaultDiscover.httpReferer,
-                    sortOrder = defaultDiscover.sortOrder
+        for (defaultChannel in DefaultChannels.list) {
+            val existing = channelDao.getChannelById(defaultChannel.id) ?: continue
+            val needsDiscoverHls = defaultChannel.id == "discover_pakistan" &&
+                existing.streamUrl.isBlank() &&
+                defaultChannel.streamUrl.isNotBlank()
+            val needsYouTubeBackfill = existing.youtubeLiveUrl.isBlank() ||
+                (existing.youtubeChannelId.isBlank() && defaultChannel.youtubeChannelId.isNotBlank())
+
+            if (needsDiscoverHls || needsYouTubeBackfill) {
+                channelDao.updateChannel(
+                    existing.copy(
+                        streamUrl = if (needsDiscoverHls) defaultChannel.streamUrl else existing.streamUrl,
+                        streamType = if (needsDiscoverHls) defaultChannel.streamType else existing.streamType,
+                        authStatus = if (needsDiscoverHls) defaultChannel.authStatus else existing.authStatus,
+                        authNoteEn = defaultChannel.authNoteEn,
+                        authNoteUr = defaultChannel.authNoteUr,
+                        isFeatured = existing.isFeatured || defaultChannel.isFeatured,
+                        httpReferer = if (needsDiscoverHls) defaultChannel.httpReferer else existing.httpReferer,
+                        sortOrder = if (needsDiscoverHls) defaultChannel.sortOrder else existing.sortOrder,
+                        youtubeLiveUrl = existing.youtubeLiveUrl.ifBlank { defaultChannel.youtubeLiveUrl },
+                        youtubeChannelId = existing.youtubeChannelId.ifBlank { defaultChannel.youtubeChannelId }
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -91,16 +100,23 @@ class ChannelRepository(private val channelDao: ChannelDao) {
         officialWebsiteUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String = "",
+        youtubeChannelId: String = ""
     ): StreamValidationResult {
         val trimmedStream = streamUrl.trim()
         val trimmedWeb = officialWebsiteUrl.trim()
+        val trimmedYt = youtubeLiveUrl.trim()
+        val trimmedYtId = youtubeChannelId.trim()
 
         val streamCheck = validateHttpsUrl(trimmedStream, allowEmpty = true)
         if (streamCheck is StreamValidationResult.Invalid) return streamCheck
 
         val webCheck = validateHttpsUrl(trimmedWeb, allowEmpty = true)
         if (webCheck is StreamValidationResult.Invalid) return webCheck
+
+        val ytCheck = validateHttpsUrl(trimmedYt, allowEmpty = true)
+        if (ytCheck is StreamValidationResult.Invalid) return ytCheck
 
         val existing = channelDao.getChannelById(channelId) ?: return StreamValidationResult.Invalid(
             reasonEn = "Channel not found.",
@@ -120,20 +136,20 @@ class ChannelRepository(private val channelDao: ChannelDao) {
         }
 
         val noteEn = when {
-            trimmedStream.isBlank() ->
-                "Official direct HLS/DASH stream URL is not configured. Add an authorized stream URL or visit the official website."
-            resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
+            trimmedStream.isNotBlank() && resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
                 "User-configured authorized ${resolvedType.label} stream URL."
+            trimmedYt.isNotBlank() || trimmedYtId.isNotBlank() ->
+                "Connected to official YouTube Live channel."
             else ->
-                "Stream URL saved, marked pending authorization check."
+                "Official direct HLS/DASH stream URL is not configured. Add an authorized stream URL or visit the official website."
         }
         val noteUr = when {
-            trimmedStream.isBlank() ->
-                "براہِ راست HLS/DASH لنک درج نہیں ہے۔ مجاز لنک شامل کریں یا سرکاری ویب سائٹ کھولیں۔"
-            resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
+            trimmedStream.isNotBlank() && resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
                 "صارف کی جانب سے تصدیق شدہ ${resolvedType.label} سلسلہ۔"
+            trimmedYt.isNotBlank() || trimmedYtId.isNotBlank() ->
+                "سرکاری یوٹیوب لائیو چینل سے منسلک۔"
             else ->
-                "لنک محفوظ کر دیا گیا ہے، اجازت کی تصدیق باقی ہے۔"
+                "براہِ راست HLS/DASH لنک درج نہیں ہے۔ مجاز لنک شامل کریں یا سرکاری ویب سائٹ کھولیں۔"
         }
 
         channelDao.updateChannel(
@@ -144,7 +160,9 @@ class ChannelRepository(private val channelDao: ChannelDao) {
                 authStatus = resolvedAuth.key,
                 httpReferer = httpReferer.trim(),
                 authNoteEn = noteEn,
-                authNoteUr = noteUr
+                authNoteUr = noteUr,
+                youtubeLiveUrl = trimmedYt,
+                youtubeChannelId = trimmedYtId
             )
         )
         return StreamValidationResult.Valid
@@ -160,7 +178,9 @@ class ChannelRepository(private val channelDao: ChannelDao) {
         streamUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String = "",
+        youtubeChannelId: String = ""
     ): StreamValidationResult {
         if (nameEn.isBlank() && nameUr.isBlank()) {
             return StreamValidationResult.Invalid(
@@ -170,12 +190,17 @@ class ChannelRepository(private val channelDao: ChannelDao) {
         }
         val trimmedStream = streamUrl.trim()
         val trimmedWeb = officialWebsiteUrl.trim()
+        val trimmedYt = youtubeLiveUrl.trim()
+        val trimmedYtId = youtubeChannelId.trim()
 
         val streamCheck = validateHttpsUrl(trimmedStream, allowEmpty = true)
         if (streamCheck is StreamValidationResult.Invalid) return streamCheck
 
         val webCheck = validateHttpsUrl(trimmedWeb, allowEmpty = true)
         if (webCheck is StreamValidationResult.Invalid) return webCheck
+
+        val ytCheck = validateHttpsUrl(trimmedYt, allowEmpty = true)
+        if (ytCheck is StreamValidationResult.Invalid) return ytCheck
 
         val resolvedEn = nameEn.trim().ifBlank { nameUr.trim() }
         val resolvedUr = nameUr.trim().ifBlank { nameEn.trim() }
@@ -208,15 +233,19 @@ class ChannelRepository(private val channelDao: ChannelDao) {
             streamUrl = trimmedStream,
             streamType = resolvedType,
             authStatus = resolvedAuth,
-            authNoteEn = if (resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED) {
-                "Custom verified ${resolvedType.label} stream."
-            } else {
-                "Custom channel saved without an active authorized stream URL."
+            authNoteEn = when {
+                resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
+                    "Custom verified ${resolvedType.label} stream."
+                trimmedYt.isNotBlank() || trimmedYtId.isNotBlank() ->
+                    "Custom channel connected to YouTube Live."
+                else -> "Custom channel saved without an active authorized stream URL."
             },
-            authNoteUr = if (resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED) {
-                "صارف کا شامل کردہ مجاز ${resolvedType.label} سلسلہ۔"
-            } else {
-                "چینل محفوظ ہے مگر فعال مجاز اسٹریمنگ لنک موجود نہیں۔"
+            authNoteUr = when {
+                resolvedAuth == StreamAuthStatus.PUBLIC_AUTHORIZED ->
+                    "صارف کا شامل کردہ مجاز ${resolvedType.label} سلسلہ۔"
+                trimmedYt.isNotBlank() || trimmedYtId.isNotBlank() ->
+                    "صارف کا چینل یوٹیوب لائیو سے منسلک ہے۔"
+                else -> "چینل محفوظ ہے مگر فعال مجاز اسٹریمنگ لنک موجود نہیں۔"
             },
             isFeatured = false,
             isFavorite = false,
@@ -224,7 +253,9 @@ class ChannelRepository(private val channelDao: ChannelDao) {
             watchCount = 0,
             isCustom = true,
             httpReferer = httpReferer.trim(),
-            sortOrder = 100
+            sortOrder = 100,
+            youtubeLiveUrl = trimmedYt,
+            youtubeChannelId = trimmedYtId
         )
         channelDao.upsertChannel(newChannel.toEntity())
         return StreamValidationResult.Valid

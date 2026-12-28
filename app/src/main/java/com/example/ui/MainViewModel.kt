@@ -209,7 +209,9 @@ class MainViewModel(
         officialWebsiteUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String = "",
+        youtubeChannelId: String = ""
     ): StreamValidationResult {
         return channelRepository.updateChannelConfig(
             channelId = channelId,
@@ -217,7 +219,9 @@ class MainViewModel(
             officialWebsiteUrl = officialWebsiteUrl,
             streamType = streamType,
             httpReferer = httpReferer,
-            markAuthorized = markAuthorized
+            markAuthorized = markAuthorized,
+            youtubeLiveUrl = youtubeLiveUrl,
+            youtubeChannelId = youtubeChannelId
         )
     }
 
@@ -231,7 +235,9 @@ class MainViewModel(
         streamUrl: String,
         streamType: StreamType,
         httpReferer: String,
-        markAuthorized: Boolean
+        markAuthorized: Boolean,
+        youtubeLiveUrl: String = "",
+        youtubeChannelId: String = ""
     ): StreamValidationResult {
         return channelRepository.addCustomChannel(
             nameEn = nameEn,
@@ -243,7 +249,9 @@ class MainViewModel(
             streamUrl = streamUrl,
             streamType = streamType,
             httpReferer = httpReferer,
-            markAuthorized = markAuthorized
+            markAuthorized = markAuthorized,
+            youtubeLiveUrl = youtubeLiveUrl,
+            youtubeChannelId = youtubeChannelId
         )
     }
 
